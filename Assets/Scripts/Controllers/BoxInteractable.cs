@@ -12,33 +12,22 @@ namespace RoboPaletizadorUnity
         public BoxData dadosCaixa;
         public Action<BoxInteractable> AoSolicitarRemocao;
 
-        private Camera _cameraPrincipal;
+        // --- DEPENDÊNCIAS (Injetadas pelo Spawner) ---
+        [HideInInspector] public Camera cameraPrincipal;
+        [HideInInspector] public BoxCollider palletCollider;
+
         private Plane _planoDeArraste;
         private Vector3 _offsetCaminhoMouse;
-        private BoxCollider _palletCollider;
 
         // Controle de estado explícito (nada de mágica por baixo dos panos)
         private bool _estaSendoArrastada = false;
 
-        private void Start()
-        {
-            _cameraPrincipal = Camera.main;
-
-            GameObject objetoPallet = GameObject.Find("Pallet");
-            if (objetoPallet != null)
-            {
-                _palletCollider = objetoPallet.GetComponent<BoxCollider>();
-            }
-            else
-            {
-                Debug.LogError("Socorro! Não achei um objeto chamado 'Pallet' na cena.");
-            }
-        }
+        // A função Start() foi DELETADA propositalmente para não causar mais atrasos/bugs!
 
         private void Update()
         {
-            // Proteção: se não houver mouse conectado, não faz nada
-            if (Mouse.current == null) return;
+            // Proteção: se não houver mouse ou câmera conectada, não faz nada
+            if (Mouse.current == null || cameraPrincipal == null) return;
 
             // Pega a posição exata do ponteiro na tela no frame atual
             Vector2 posicaoMouseTela = Mouse.current.position.ReadValue();
@@ -60,6 +49,7 @@ namespace RoboPaletizadorUnity
             {
                 SoltarCaixa();
             }
+
             // Se a caixa estiver selecionada (sendo arrastada) e houver um teclado
             if (_estaSendoArrastada && Keyboard.current != null)
             {
@@ -81,33 +71,38 @@ namespace RoboPaletizadorUnity
         {
             // 1. Atualiza o Cérebro (Dados Matemáticos)
             double temp = dadosCaixa.Largura;
-            dadosCaixa.Largura = dadosCaixa.Altura;
-            dadosCaixa.Altura = temp;
+            dadosCaixa.Largura = dadosCaixa.Comprimento;
+            dadosCaixa.Comprimento = temp;
 
-            // Troca a string de orientação
-            dadosCaixa.Orientacao = (dadosCaixa.Orientacao == "horizontal") ? "vertical" : "horizontal";
+            if (dadosCaixa.Orientacao == "horizontal")
+            {
+                dadosCaixa.Orientacao = "vertical";
+                // Crava exatamente em 90 graus
+                transform.localEulerAngles = new Vector3(0, 90f, 0); 
+            }
+            else
+            {
+                dadosCaixa.Orientacao = "horizontal";
+                // Volta exatamente para o 0
+                transform.localEulerAngles = new Vector3(0, 0f, 0); 
+            }
 
-            // 2. Atualiza o Corpo (Visual 3D)
-            Vector3 escalaAtual = transform.localScale;
-            transform.localScale = new Vector3(escalaAtual.z, escalaAtual.y, escalaAtual.x);
+            Debug.Log($"[Caixa {dadosCaixa.Id}] Girou! Nova orientação: {dadosCaixa.Orientacao}. Novas medidas globais: L={dadosCaixa.Largura}x{dadosCaixa.Comprimento}");
 
-            Debug.Log($"[Caixa {dadosCaixa.Id}] Girou! Nova orientação: {dadosCaixa.Orientacao}. Novas medidas: L={dadosCaixa.Largura}x{dadosCaixa.Altura}");
-
+            // Recalcula a trava do pallet
             AtualizarDadosMatematicos();
         }
-
         private void DeletarCaixa()
         {
             AoSolicitarRemocao?.Invoke(this);
-
             Destroy(gameObject);
         }
 
         private void TentarPegarCaixa(Vector2 mousePos)
         {
-            if (EventSystem.current.IsPointerOverGameObject()) return;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
 
-            Ray raio = _cameraPrincipal.ScreenPointToRay(mousePos);
+            Ray raio = cameraPrincipal.ScreenPointToRay(mousePos);
 
             // Atira um raio físico da câmera. Se bater em um colisor (out RaycastHit hit)...
             if (Physics.Raycast(raio, out RaycastHit hit))
@@ -130,7 +125,7 @@ namespace RoboPaletizadorUnity
 
         private void ArrastarCaixa(Vector2 mousePos)
         {
-            Ray raio = _cameraPrincipal.ScreenPointToRay(mousePos);
+            Ray raio = cameraPrincipal.ScreenPointToRay(mousePos);
 
             if (_planoDeArraste.Raycast(raio, out float distancia))
             {
@@ -145,27 +140,30 @@ namespace RoboPaletizadorUnity
             Debug.Log($"[Caixa {dadosCaixa.Id}] Solta em: X={dadosCaixa.X}mm, Y={dadosCaixa.Y}mm");
         }
 
-        private void AtualizarDadosMatematicos()
+       private void AtualizarDadosMatematicos()
         {
-            if (_palletCollider == null) return;
+            if (palletCollider == null) return;
 
-            // 1. Pega as bordas exatas do Pallet no mundo 3D (não importa onde ele esteja)
-            Bounds limitesPallet = _palletCollider.bounds;
+            // 1. Pega as bordas exatas do Pallet no mundo 3D
+            Bounds limitesPallet = palletCollider.bounds;
 
-            // 2. Pega o tamanho da nossa caixa
-            float larguraCaixaUnity = transform.localScale.x;
-            float comprimentoCaixaUnity = transform.localScale.z;
+            // 2. CORREÇÃO: Pega o tamanho real da caixa no mundo através do colisor, e não da escala!
+            BoxCollider meuColisor = GetComponent<BoxCollider>();
+            float larguraCaixaUnity = meuColisor.bounds.size.x;
+            float comprimentoCaixaUnity = meuColisor.bounds.size.z;
 
             // ==========================================
             // 3. A MÁGICA DA TRAVA GLOBAL
             // ==========================================
-            // Para a caixa não ficar com "metade do corpo" pra fora do pallet, 
-            // o limite da posição dela é a borda do pallet MENOS a metade do próprio corpo dela.
             float limiteMinX = limitesPallet.min.x + (larguraCaixaUnity / 2f);
             float limiteMaxX = limitesPallet.max.x - (larguraCaixaUnity / 2f);
 
             float limiteMinZ = limitesPallet.min.z + (comprimentoCaixaUnity / 2f);
             float limiteMaxZ = limitesPallet.max.z - (comprimentoCaixaUnity / 2f);
+
+            // PROTEÇÃO SÊNIOR: Se a caixa for absurdamente maior que o pallet, impede a "Jaula Invertida"
+            if (limiteMinX > limiteMaxX) limiteMinX = limiteMaxX = limitesPallet.center.x;
+            if (limiteMinZ > limiteMaxZ) limiteMinZ = limiteMaxZ = limitesPallet.center.z;
 
             // Grampeia a posição atual do mouse dentro dessa "jaula"
             float xTravado = Mathf.Clamp(transform.position.x, limiteMinX, limiteMaxX);
@@ -177,8 +175,6 @@ namespace RoboPaletizadorUnity
             // ==========================================
             // 4. TRADUZIR PARA O CÉREBRO (Zero na Quina)
             // ==========================================
-            // A nossa IA de rota precisa que a quina inferior esquerda seja sempre o X=0, Y=0.
-            // Então nós subtraímos a quina do pallet (limiteMin) da posição da caixa.
             float xParaCerebro = xTravado - limiteMinX;
             float zParaCerebro = zTravado - limiteMinZ;
 

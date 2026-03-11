@@ -18,7 +18,7 @@ namespace RoboPaletizadorUnity
         // O CÉREBRO: A única lista que a Inteligência e o Robô enxergam
         // ==========================================
         private List<BoxData> _caixasNoAmbiente = new List<BoxData>();
-        
+
         private BoxSpawner _spawner;
         private int _contadorDeIds = 1; // Para darmos IDs únicos no nosso teste
 
@@ -40,17 +40,19 @@ namespace RoboPaletizadorUnity
         {
             // Lê as medidas do ProjectConfig (se existir), senão usa fallback
             float largura = config != null ? config.larguraDaCaixa : 320f;
+            float altura = config != null ? config.alturaDaCaixa : 200f;
             float comprimento = config != null ? config.comprimentoDaCaixa : 240f;
 
             // 1. Fabrica os dados puramente matemáticos
-            BoxData novosDados = new BoxData 
-            { 
-                Id = _contadorDeIds++, 
+            BoxData novosDados = new BoxData
+            {
+                Id = _contadorDeIds++,
                 X = Random.Range(0, 500), // Nasce num X aleatório só pra não empilhar exatamente uma dentro da outra
-                Y = Random.Range(0, 500), 
-                Largura = largura, 
-                Altura = comprimento, 
-                Orientacao = "horizontal" 
+                Y = Random.Range(0, 500),
+                Largura = largura,
+                Altura = altura,
+                Comprimento = comprimento,
+                Orientacao = "horizontal"
             };
 
             // 2. Manda para a nossa função oficial
@@ -81,7 +83,7 @@ namespace RoboPaletizadorUnity
         {
             // 1. Removemos da matemática
             _caixasNoAmbiente.Remove(caixaQueGritou.dadosCaixa);
-            
+
             // 2. Cortamos o fio do telefone (Boas práticas para evitar Memory Leak na Unity)
             caixaQueGritou.AoSolicitarRemocao -= RemoverCaixaDoSistema;
 

@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: ConfiguracaoPadrao
   m_EditorClassIdentifier: Assembly-CSharp::RoboPaletizadorUnity.ProjectConfig
   nomeDoProjeto: Projeto X
-  larguraDaCaixa: 320
-  alturaDaCaixa: 300
-  comprimentoDaCaixa: 240
+  larguraDaCaixa: 400
+  alturaDaCaixa: 200
+  comprimentoDaCaixa: 300
   velocidadeX: 0
   velocidadeY: 0
   moverX: 100
