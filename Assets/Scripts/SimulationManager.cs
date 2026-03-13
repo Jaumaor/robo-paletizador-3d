@@ -1,26 +1,24 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem; // Necessário para lermos a tecla 'C'
+using UnityEngine.InputSystem;
 
 namespace RoboPaletizadorUnity
 {
     [RequireComponent(typeof(BoxSpawner))]
     public class SimulationManager : MonoBehaviour
     {
-        // ==========================================
-        // CONFIGURAÇÃO DO PROJETO (vem da Scene_Setup)
-        // ==========================================
-        [Header("Configuração")]
+        [Header("Configuração do Projeto")]
         [Tooltip("Arraste aqui o mesmo asset ProjectConfig usado na Scene_Setup.")]
         public ProjectConfig config;
 
-        // ==========================================
-        // O CÉREBRO: A única lista que a Inteligência e o Robô enxergam
-        // ==========================================
+        [Header("Área de Entrada (Esteira/Espera)")]
+        [Tooltip("Coordenadas X e Y (em mm) fora do pallet onde a nova caixa sempre nascerá.")]
+        public Vector2 coordenadaDeEntrada = new Vector2(-600f, 0f);
+
         private List<BoxData> _caixasNoAmbiente = new List<BoxData>();
+        private List<BoxInteractable> _caixasVisuais = new List<BoxInteractable>();
 
         private BoxSpawner _spawner;
-        private int _contadorDeIds = 1; // Para darmos IDs únicos no nosso teste
 
         private void Awake()
         {
@@ -29,65 +27,72 @@ namespace RoboPaletizadorUnity
 
         private void Update()
         {
-            // Atalho de Prototipagem: Se apertar 'C', fabrica uma caixa
+            // Atalho temporário para testes até a UI ser conectada
             if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
             {
-                GerarCaixaDeTesteAleatoria();
+                SolicitarNovaCaixa();
             }
         }
 
-        public void GerarCaixaDeTesteAleatoria()
+        // Função oficial e definitiva para criação (substitui a aleatória)
+        public void SolicitarNovaCaixa()
         {
-            // Lê as medidas do ProjectConfig (se existir), senão usa fallback
             float largura = config != null ? config.larguraDaCaixa : 320f;
             float altura = config != null ? config.alturaDaCaixa : 200f;
             float comprimento = config != null ? config.comprimentoDaCaixa : 240f;
 
-            // 1. Fabrica os dados puramente matemáticos
             BoxData novosDados = new BoxData
             {
-                Id = _contadorDeIds++,
-                X = Random.Range(0, 500), // Nasce num X aleatório só pra não empilhar exatamente uma dentro da outra
-                Y = Random.Range(0, 500),
+                X = coordenadaDeEntrada.x,
+                Y = coordenadaDeEntrada.y,
                 Largura = largura,
                 Altura = altura,
                 Comprimento = comprimento,
                 Orientacao = "horizontal"
             };
 
-            // 2. Manda para a nossa função oficial
             AdicionarNovaCaixa(novosDados);
         }
 
-        // A porta de entrada oficial para qualquer caixa nova no sistema
         public void AdicionarNovaCaixa(BoxData novosDados)
         {
-            // 1. Alimenta o cérebro
+            novosDados.Id = _caixasVisuais.Count + 1;
             _caixasNoAmbiente.Add(novosDados);
 
-            // 2. Fabrica o corpo (Visual) no lastro 0
             GameObject caixaVisual = _spawner.SpawnBox(novosDados, 0);
 
-            // 3. Entrega o "Walkie-Talkie" para a caixa
             BoxInteractable interactable = caixaVisual.GetComponent<BoxInteractable>();
             if (interactable != null)
             {
                 interactable.AoSolicitarRemocao += RemoverCaixaDoSistema;
+                interactable.todasAsCaixasNoSistema = _caixasVisuais; 
+                _caixasVisuais.Add(interactable); 
             }
 
-            Debug.Log($"[Manager] Caixa {novosDados.Id} CRIADA. Total na memória: {_caixasNoAmbiente.Count}");
+            Debug.Log($"[Manager] Caixa {novosDados.Id} CRIADA na Área de Entrada (X:{novosDados.X}, Y:{novosDados.Y}).");
         }
 
-        // A função que o Walkie-Talkie aciona
         private void RemoverCaixaDoSistema(BoxInteractable caixaQueGritou)
         {
-            // 1. Removemos da matemática
             _caixasNoAmbiente.Remove(caixaQueGritou.dadosCaixa);
+            _caixasVisuais.Remove(caixaQueGritou);
 
-            // 2. Cortamos o fio do telefone (Boas práticas para evitar Memory Leak na Unity)
             caixaQueGritou.AoSolicitarRemocao -= RemoverCaixaDoSistema;
+            Destroy(caixaQueGritou.gameObject);
 
-            Debug.Log($"[Manager] Caixa {caixaQueGritou.dadosCaixa.Id} DELETADA. Total na memória: {_caixasNoAmbiente.Count}");
+            ReorganizarIndices();
+        }
+
+        private void ReorganizarIndices()
+        {
+            for (int i = 0; i < _caixasVisuais.Count; i++)
+            {
+                int novoId = i + 1;
+                _caixasVisuais[i].dadosCaixa.Id = novoId;
+                _caixasVisuais[i].gameObject.name = $"Caixa_{novoId}";
+            }
+            
+            Debug.Log($"[Manager] Organização concluída. Total de caixas: {_caixasVisuais.Count}");
         }
     }
 }
