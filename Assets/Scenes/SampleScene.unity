@@ -463,6 +463,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RoboPaletizadorUnity.SimulationManager
   config: {fileID: 11400000, guid: d7ca908db25f1264dae704a0f6de210f, type: 2}
+  coordenadaDeEntrada: {x: 700, y: 0}
 --- !u!114 &860250289
 MonoBehaviour:
   m_ObjectHideFlags: 0
