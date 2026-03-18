@@ -1,7 +1,5 @@
 using UnityEngine;
-using UnityEngine.UI;
-using TMPro; // Para mudar a seta do botão
-using System.Collections; // Necessário para a Coroutine
+using TMPro;
 
 namespace RoboPaletizadorUnity
 {
@@ -11,62 +9,43 @@ namespace RoboPaletizadorUnity
         public RectTransform painelLateral;
         public float tempoAnimacao = 0.3f;
         
+        [Tooltip("Teste diferentes curvas no Inspector! Recomendo: easeOutQuart ou easeOutBack")]
+        public LeanTweenType curvaAnimacao = LeanTweenType.easeOutQuart;
+        
         [Header("Botão de Seta")]
         public TextMeshProUGUI textoSeta;
 
         private bool _menuAberto = true;
         private float _posicaoXAberta;
         private float _posicaoXFechada;
-        private Coroutine _animacaoAtual;
 
         private void Start()
         {
-            // 1. Descobrimos onde o painel está agora (aberto)
+            // Registra as posições iniciais
             _posicaoXAberta = painelLateral.anchoredPosition.x;
-
-            // 2. Calculamos onde ele tem que ir (esconder)
-            // Movemos ele para a direita pela exata largura dele
             _posicaoXFechada = _posicaoXAberta + painelLateral.rect.width; 
         }
 
-        // Função que o botão vai chamar
         public void AlternarMenu()
         {
-            _menuAberto = !_menuAberto; // Inverte o estado
+            _menuAberto = !_menuAberto; 
             
-            // Muda a setinha do botão
             if(textoSeta != null)
                 textoSeta.text = _menuAberto ? ">" : "<";
 
-            // Se já estiver animando, para a animação antiga
-            if (_animacaoAtual != null) StopCoroutine(_animacaoAtual);
+            // PONTO DE SEGURANÇA: Cancela qualquer animação anterior se o usuário "spammar" o clique
+            LeanTween.cancel(painelLateral.gameObject);
 
-            // Começa o movimento suave
             float destinoX = _menuAberto ? _posicaoXAberta : _posicaoXFechada;
-            _animacaoAtual = StartCoroutine(DeslizarPainel(destinoX));
-        }
 
-        private IEnumerator DeslizarPainel(float destinoX)
-        {
-            float tempoDecorrido = 0f;
-            float posInicialX = painelLateral.anchoredPosition.x;
-
-            while (tempoDecorrido < tempoAnimacao)
-            {
-                tempoDecorrido += Time.deltaTime;
-                float proporcao = Mathf.Clamp01(tempoDecorrido / tempoAnimacao);
-                
-                // Suavização (Ease-Out)
-                proporcao = 1f - Mathf.Pow(1f - proporcao, 3f); 
-
-                float novoX = Mathf.Lerp(posInicialX, destinoX, proporcao);
-                painelLateral.anchoredPosition = new Vector2(novoX, painelLateral.anchoredPosition.y);
-                
-                yield return null;
-            }
-
-            // Garante que terminou no lugar exato
-            painelLateral.anchoredPosition = new Vector2(destinoX, painelLateral.anchoredPosition.y);
+            // A MÁGICA DO LEANTWEEN (Adeus IEnumerator)
+            // Usamos o .value para garantir que a âncora do RectTransform seja respeitada perfeitamente
+            LeanTween.value(painelLateral.gameObject, painelLateral.anchoredPosition.x, destinoX, tempoAnimacao)
+                .setOnUpdate((float valorAtualX) => 
+                {
+                    painelLateral.anchoredPosition = new Vector2(valorAtualX, painelLateral.anchoredPosition.y);
+                })
+                .setEase(curvaAnimacao);
         }
     }
 }
