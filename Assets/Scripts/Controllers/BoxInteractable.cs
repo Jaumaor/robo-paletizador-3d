@@ -20,6 +20,7 @@ namespace RoboPaletizadorUnity
         private Plane _planoDeArraste;
         private Vector3 _offsetCaminhoMouse;
         private bool _estaSendoArrastada = false;
+        private bool _estaVisivelEEditavel = true;
 
         // ==========================================
         // NOVO ESTADO: A Porta de Mão Única
@@ -28,6 +29,7 @@ namespace RoboPaletizadorUnity
 
         private void Update()
         {
+            if (!_estaVisivelEEditavel) return;
             if (Mouse.current == null || cameraPrincipal == null) return;
 
             Vector2 posicaoMouseTela = Mouse.current.position.ReadValue();
@@ -69,12 +71,12 @@ namespace RoboPaletizadorUnity
             if (dadosCaixa.Orientacao == "horizontal")
             {
                 dadosCaixa.Orientacao = "vertical";
-                transform.localEulerAngles = new Vector3(0, 90f, 0); 
+                transform.localEulerAngles = new Vector3(0, 90f, 0);
             }
             else
             {
                 dadosCaixa.Orientacao = "horizontal";
-                transform.localEulerAngles = new Vector3(0, 0f, 0); 
+                transform.localEulerAngles = new Vector3(0, 0f, 0);
             }
 
             Debug.Log($"[Caixa {dadosCaixa.Id}] Girou!");
@@ -114,7 +116,7 @@ namespace RoboPaletizadorUnity
             if (_planoDeArraste.Raycast(raio, out float distancia))
             {
                 Vector3 alvoDesejado = raio.GetPoint(distancia) + _offsetCaminhoMouse;
-                
+
                 // 1. Checa se cruzou a fronteira neste frame
                 VerificarSeEntrouNoPallet();
 
@@ -136,7 +138,7 @@ namespace RoboPaletizadorUnity
             float meuComprimento = meuColisor.bounds.size.z;
 
             Bounds limitesPallet = palletCollider.bounds;
-            
+
             // Calcula as bordas matemáticas exatas do pallet
             float palletMinX = limitesPallet.min.x + (minhaLargura / 2f);
             float palletMaxX = limitesPallet.max.x - (minhaLargura / 2f);
@@ -179,15 +181,19 @@ namespace RoboPaletizadorUnity
 
             foreach (BoxInteractable outraCaixa in todasAsCaixasNoSistema)
             {
-                if (outraCaixa == this || outraCaixa == null) continue; 
-                
+                if (outraCaixa == this || outraCaixa == null) continue;
+                if (outraCaixa.dadosCaixa == null || dadosCaixa == null) continue;
+                if (outraCaixa.dadosCaixa.LastroIndex != dadosCaixa.LastroIndex) continue;
+
                 Bounds outroBounds = outraCaixa.GetComponent<BoxCollider>().bounds;
+
+                if (Mathf.Abs(meusLimites.center.y - outroBounds.center.y) > 0.05f) continue;
 
                 if (movendoEixoX)
                 {
-                    bool alinhadosNoZ = (meusLimites.max.z > outroBounds.min.z + tolerancia) && 
+                    bool alinhadosNoZ = (meusLimites.max.z > outroBounds.min.z + tolerancia) &&
                                         (meusLimites.min.z < outroBounds.max.z - tolerancia);
-                    
+
                     if (alinhadosNoZ)
                     {
                         if (outroBounds.center.x > transform.position.x)
@@ -204,7 +210,7 @@ namespace RoboPaletizadorUnity
                 }
                 else
                 {
-                    bool alinhadosNoX = (meusLimites.max.x > outroBounds.min.x + tolerancia) && 
+                    bool alinhadosNoX = (meusLimites.max.x > outroBounds.min.x + tolerancia) &&
                                         (meusLimites.min.x < outroBounds.max.x - tolerancia);
 
                     if (alinhadosNoX)
@@ -227,7 +233,7 @@ namespace RoboPaletizadorUnity
             if (limiteMin > limiteMax) { limiteMin = limiteMax = posicaoAtual; }
 
             float posicaoTravada = Mathf.Clamp(destinoDesejado, limiteMin, limiteMax);
-            
+
             if (movendoEixoX)
                 transform.position = new Vector3(posicaoTravada, transform.position.y, transform.position.z);
             else
@@ -247,7 +253,7 @@ namespace RoboPaletizadorUnity
 
             Bounds limitesPallet = palletCollider.bounds;
             BoxCollider meuColisor = GetComponent<BoxCollider>();
-            
+
             float largura = meuColisor.bounds.size.x;
             float limiteMinX = limitesPallet.min.x + (largura / 2f);
             float limiteMinZ = limitesPallet.min.z + (meuColisor.bounds.size.z / 2f);
@@ -257,6 +263,28 @@ namespace RoboPaletizadorUnity
 
             dadosCaixa.X = System.Math.Round(UnitConverter.UnityToMm(xParaCerebro), 1);
             dadosCaixa.Y = System.Math.Round(UnitConverter.UnityToMm(zParaCerebro), 1);
+        }
+
+        public void DefinirVisibilidadeParaEdicao(bool visivelEEditavel)
+        {
+            _estaVisivelEEditavel = visivelEEditavel;
+
+            if (!visivelEEditavel)
+            {
+                _estaSendoArrastada = false;
+            }
+
+            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                renderers[i].enabled = visivelEEditavel;
+            }
+
+            Collider[] colliders = GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                colliders[i].enabled = visivelEEditavel;
+            }
         }
     }
 }

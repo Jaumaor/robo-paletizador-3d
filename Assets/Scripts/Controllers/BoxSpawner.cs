@@ -16,6 +16,8 @@ namespace RoboPaletizadorUnity
         [Header("Configurações Visuais")]
         public GameObject prefabCaixa;
 
+        public Transform palletTransform;
+
         public GameObject SpawnBox(BoxData dadosCaixa, int lastroIndex = 0)
         {
             if (prefabCaixa == null)
@@ -26,6 +28,7 @@ namespace RoboPaletizadorUnity
 
             GameObject novaCaixa = Instantiate(prefabCaixa);
             novaCaixa.name = $"Caixa_{dadosCaixa.Id}";
+            novaCaixa.transform.SetParent(palletTransform);
 
             Vector3 escalaReal = UnitConverter.ObterEscalaUnity(dadosCaixa.Largura, dadosCaixa.Altura, dadosCaixa.Comprimento);
 

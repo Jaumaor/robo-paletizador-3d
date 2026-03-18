@@ -4,6 +4,7 @@ namespace RoboPaletizadorUnity
     public class BoxData
     {
         public int Id { get; set; }
+        public int LastroIndex { get; set; }
         public double X { get; set; }
         public double Y { get; set; }
         public double Z { get; set; }
