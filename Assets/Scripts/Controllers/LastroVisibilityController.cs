@@ -5,22 +5,23 @@ namespace RoboPaletizadorUnity
 {
     public class LastroVisibilityController : MonoBehaviour
     {
-        private bool _modoEdicaoPorLastroAtivo;
+        private bool _modoEdicaoAtivo;
         private int _lastroSelecionado;
-        private bool _mostrarTodosNoModoEdicao;
+        private bool _mostrarTodos;
 
-        public bool ModoEdicaoPorLastroAtivo => _modoEdicaoPorLastroAtivo;
-        public int LastroSelecionado => _mostrarTodosNoModoEdicao ? -1 : _lastroSelecionado;
+        // Propriedades limpas e diretas lidas pelo SimulationManager
+        public bool ModoEdicaoAtivo => _modoEdicaoAtivo;
+        public int LastroSelecionado => _mostrarTodos ? -1 : _lastroSelecionado;
 
         public void AtivarModoEdicaoPorLastro(bool ativo, List<BoxInteractable> caixas)
         {
-            _modoEdicaoPorLastroAtivo = ativo;
+            _modoEdicaoAtivo = ativo;
             AplicarFiltro(caixas);
         }
 
         public void SelecionarLastro(int lastroIndex, List<BoxInteractable> caixas)
         {
-            _mostrarTodosNoModoEdicao = lastroIndex < 0;
+            _mostrarTodos = lastroIndex < 0;
             _lastroSelecionado = Mathf.Max(0, lastroIndex);
             AplicarFiltro(caixas);
         }
@@ -56,9 +57,10 @@ namespace RoboPaletizadorUnity
             {
                 if (caixa == null || caixa.dadosCaixa == null) continue;
 
-                bool visivelEEditavel = !_modoEdicaoPorLastroAtivo
-                                        || _mostrarTodosNoModoEdicao
+                bool visivelEEditavel = !_modoEdicaoAtivo
+                                        || _mostrarTodos
                                         || caixa.dadosCaixa.LastroIndex == _lastroSelecionado;
+                                        
                 caixa.DefinirVisibilidadeParaEdicao(visivelEEditavel);
             }
         }

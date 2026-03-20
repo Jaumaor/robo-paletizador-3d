@@ -8,6 +8,8 @@ namespace RoboPaletizadorUnity
     [RequireComponent(typeof(BoxSpawner))]
     public class SimulationManager : MonoBehaviour
     {
+        #region VARIÁVEIS E REFERÊNCIAS
+
         [Header("Sistema de Lastros")]
         public Transform palletTransform; // O objeto do palete de madeira
         public float alturaDaCaixa = 1f; // Ajuste isso no Inspector para a altura real da sua caixa 3D
@@ -27,12 +29,16 @@ namespace RoboPaletizadorUnity
         private BoxSpawner _spawner;
         private LastroVisibilityController _lastroVisibilityController;
 
-        // A MÁGICA COMEÇA AQUI: O lastro base é o 0 (térreo)
+        // O lastro base é o 0 (térreo)
         private int _lastroAtual = 0;
 
         public int LastroAtual => _lastroAtual;
         public int LastroSelecionadoParaEdicao => _lastroVisibilityController != null ? _lastroVisibilityController.LastroSelecionado : 0;
         public event Action AoListaDeLastrosAlterada;
+
+        #endregion
+
+        #region CICLO DE VIDA DA UNITY
 
         private void Awake()
         {
@@ -54,7 +60,11 @@ namespace RoboPaletizadorUnity
             }
         }
 
-        // Função oficial e definitiva para criação (substitui a aleatória)
+        #endregion
+
+        #region GERENCIAMENTO DE CAIXAS
+
+        // Função oficial e definitiva para criação
         public void SolicitarNovaCaixa()
         {
             float largura = config != null ? config.larguraDaCaixa : 320f;
@@ -80,7 +90,6 @@ namespace RoboPaletizadorUnity
             novosDados.LastroIndex = _lastroAtual;
             _caixasNoAmbiente.Add(novosDados);
 
-            // O PULO DO GATO: Passamos a variável _lastroAtual em vez de zero!
             GameObject caixaVisual = _spawner.SpawnBox(novosDados, _lastroAtual);
 
             BoxInteractable interactable = caixaVisual.GetComponent<BoxInteractable>();
@@ -94,7 +103,7 @@ namespace RoboPaletizadorUnity
             _lastroVisibilityController?.AplicarFiltro(_caixasVisuais);
             AoListaDeLastrosAlterada?.Invoke();
 
-            Debug.Log($"[Manager] Caixa {novosDados.Id} CRIADA na Área de Entrada (X:{novosDados.X}, Y:{novosDados.Y}). Andar/Lastro: {_lastroAtual}");
+            Debug.Log($"[Manager] Caixa {novosDados.Id} CRIADA. Andar/Lastro: {_lastroAtual}");
         }
 
         private void RemoverCaixaDoSistema(BoxInteractable caixaQueGritou)
@@ -122,28 +131,82 @@ namespace RoboPaletizadorUnity
             Debug.Log($"[Manager] Organização concluída. Total de caixas: {_caixasVisuais.Count}");
         }
 
+        #endregion
+
+        #region OPERAÇÕES DE LASTRO (MECÂNICA E PADRÕES)
+
         public void DescerPalletParaProximoLastro()
         {
-            // Evita o usuário spammar o clique e quebrar a animação
+            // Evita spam de cliques
             if (LeanTween.isTweening(palletTransform.gameObject)) return;
 
             // 1. A máquina registra que mudou de nível ANTES de mover!
             _lastroAtual++;
 
-            // Lemos a altura da caixa direto do seu ScriptableObject e já convertemos pra metros
             float alturaCaixaMetros = UnitConverter.MmToUnity(config.alturaDaCaixa);
-
-            // Calcula a nova posição subtraindo a altura da caixa da posição atual do pallet
             float novaPosicaoY = palletTransform.position.y - alturaCaixaMetros;
 
-            // Faz o pallet inteiro afundar suavemente
-            LeanTween.moveY(palletTransform.gameObject, novaPosicaoY, 0.5f)
+            LeanTween.moveY(palletTransform.gameObject, novaPosicaoY, tempoDescida)
                      .setEaseInOutQuad();
 
             AoListaDeLastrosAlterada?.Invoke();
 
             Debug.Log($"[Robô Cartesiano] Pallet desceu {alturaCaixaMetros}m. Novo nível Y: {novaPosicaoY} | Lastro Index: {_lastroAtual}");
         }
+
+        public void CopiarLastroAtual()
+        {
+            // 1. Descobre qual lastro vamos copiar (Com a trava antibug do -1)
+            int lastroBaseParaCopia = _lastroVisibilityController != null 
+                                      && _lastroVisibilityController.ModoEdicaoAtivo 
+                                      && _lastroVisibilityController.LastroSelecionado != -1
+                                      ? _lastroVisibilityController.LastroSelecionado 
+                                      : _lastroAtual;
+
+            // 2. Filtra as caixas que pertencem a esse andar
+            List<BoxData> caixasParaCopiar = new List<BoxData>();
+            foreach (var caixa in _caixasNoAmbiente)
+            {
+                if (caixa.LastroIndex == lastroBaseParaCopia)
+                {
+                    caixasParaCopiar.Add(caixa);
+                }
+            }
+
+            // 3. Trava de segurança: Tem caixa pra copiar?
+            if (caixasParaCopiar.Count == 0)
+            {
+                Debug.LogWarning($"[Manager] O Lastro {lastroBaseParaCopia} está vazio. Não há o que copiar.");
+                return;
+            }
+
+            // 4. Desce o palete (prepara a cena física e soma +1 no _lastroAtual)
+            DescerPalletParaProximoLastro();
+
+            // 5. Instancia os clones no novo andar
+            foreach (var caixaOriginal in caixasParaCopiar)
+            {
+                BoxData clone = new BoxData
+                {
+                    X = caixaOriginal.X,
+                    Y = caixaOriginal.Y,
+                    Z = caixaOriginal.Z,
+                    Largura = caixaOriginal.Largura,
+                    Altura = caixaOriginal.Altura,
+                    Comprimento = caixaOriginal.Comprimento,
+                    Orientacao = caixaOriginal.Orientacao
+                };
+
+                // Cria o clone visualmente. Ele já vai nascer na posição exata em cima da outra!
+                AdicionarNovaCaixa(clone);
+            }
+
+            Debug.Log($"[Manager] Copiados {caixasParaCopiar.Count} itens do Lastro {lastroBaseParaCopia} para o Lastro {_lastroAtual}.");
+        }
+
+        #endregion
+
+        #region INTEGRAÇÃO COM UI E VISIBILIDADE
 
         public List<int> ObterLastrosDisponiveisOrdenados()
         {
@@ -169,5 +232,7 @@ namespace RoboPaletizadorUnity
         {
             _lastroVisibilityController?.AplicarFiltro(_caixasVisuais);
         }
+
+        #endregion
     }
 }
