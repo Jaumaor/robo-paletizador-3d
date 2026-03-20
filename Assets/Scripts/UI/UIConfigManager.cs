@@ -93,6 +93,11 @@ namespace RoboPaletizadorUnity
             }
 
             PreencherFormulario();
+
+            if (config.simulacaoIniciada)
+            {
+                BloquearCamposEstruturais();
+            }
         }
 
         /// <summary>
@@ -159,6 +164,8 @@ namespace RoboPaletizadorUnity
             SalvarFormulario();
 
             Debug.Log($"[UIConfig] Configuração '{config.nomeDoProjeto}' salva. Carregando simulação...");
+
+            config.simulacaoIniciada = true;
             SceneManager.LoadScene(nomeSceneSimulacao);
         }
 
@@ -221,6 +228,41 @@ namespace RoboPaletizadorUnity
         {
             float valor = LerFloat(inputMoverY, 0f);
             Debug.Log($"[UIConfig] Comando: Mover eixo Y para {valor}");
+        }
+
+        /// <summary>
+        /// Configura o estado dos campos bloqueados  
+        /// </summary>
+        private void ConfigurarEstadoCampo(TMP_InputField campo, bool editavel)
+        {
+            if (campo == null) return;
+
+            campo.interactable = editavel;
+
+            Transform lockIcon = campo.transform.Find("Icon Lock"); 
+            
+            if (lockIcon != null)
+            {
+                // Se NÃO for editável, mostra o cadeado. Se for editável, esconde.
+                lockIcon.gameObject.SetActive(!editavel);
+            }
+
+            Color cor = campo.image.color;
+            cor.a = editavel ? 1.0f : 0.5f;
+            campo.image.color = cor;
+        }
+
+        private void BloquearCamposEstruturais()
+        {
+            // False indica que NÃO é editavel.
+            ConfigurarEstadoCampo(inputNomeDoProjeto, false);
+            ConfigurarEstadoCampo(inputLarguraCaixa, false);
+            ConfigurarEstadoCampo(inputAlturaCaixa, false);
+            ConfigurarEstadoCampo(inputComprimentoCaixa, false);
+            ConfigurarEstadoCampo(inputVelocidadeX, false);
+            ConfigurarEstadoCampo(inputVelocidadeY, false);
+            ConfigurarEstadoCampo(inputMoverX, false);
+            ConfigurarEstadoCampo(inputMoverY, false);
         }
 
         // ==========================================
