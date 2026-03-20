@@ -10,6 +10,7 @@ namespace RoboPaletizadorUnity
     [CreateAssetMenu(fileName = "NovaConfiguracao", menuName = "Robo Paletizador/Configuração do Projeto")]
     public class ProjectConfig : ScriptableObject
     {
+        public bool simulacaoIniciada = false;
         // ==========================================
         // IDENTIFICAÇÃO
         // ==========================================
