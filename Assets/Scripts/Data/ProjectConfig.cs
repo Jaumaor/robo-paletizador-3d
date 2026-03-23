@@ -72,6 +72,21 @@ namespace RoboPaletizadorUnity
         // ==========================================
         [Header("Modo de Operação")]
         public ModoOperacao modoOperacao = ModoOperacao.CriarComandos;
+
+        // ==========================================
+        // DADOS DA SIMULAÇÃO (PERSISTÊNCIA)
+        // ==========================================
+        [Header("Dados da Simulação (Não edite manualmente)")]
+        // Usamos uma lista de BoxData para salvar as caixas
+        public System.Collections.Generic.List<BoxData> caixasSalvas = new System.Collections.Generic.List<BoxData>();
+        public int lastroAtualSalvo = 0;
+
+        // Uma flag para sabermos se o usuário só foi ali nas configurações e voltou, 
+        // ou se é a primeira vez que ele abre o programa.
+        public bool temDadosSalvos = false;
+
+        [HideInInspector]
+        public bool retornarParaSimulacao = false;
     }
 
     public enum ModoOperacao

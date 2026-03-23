@@ -163,6 +163,13 @@ namespace RoboPaletizadorUnity
 
             SalvarFormulario();
 
+            if (!config.retornarParaSimulacao)
+            {
+                config.temDadosSalvos = false;
+                config.lastroAtualSalvo = 0;
+                config.caixasSalvas.Clear();
+            }
+
             Debug.Log($"[UIConfig] Configuração '{config.nomeDoProjeto}' salva. Carregando simulação...");
 
             config.simulacaoIniciada = true;
@@ -239,8 +246,8 @@ namespace RoboPaletizadorUnity
 
             campo.interactable = editavel;
 
-            Transform lockIcon = campo.transform.Find("Icon Lock"); 
-            
+            Transform lockIcon = campo.transform.Find("Icon Lock");
+
             if (lockIcon != null)
             {
                 // Se NÃO for editável, mostra o cadeado. Se for editável, esconde.

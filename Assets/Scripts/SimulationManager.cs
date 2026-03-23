@@ -11,8 +11,7 @@ namespace RoboPaletizadorUnity
         #region VARIÁVEIS E REFERÊNCIAS
 
         [Header("Sistema de Lastros")]
-        public Transform palletTransform; // O objeto do palete de madeira
-        public float alturaDaCaixa = 1f; // Ajuste isso no Inspector para a altura real da sua caixa 3D
+        public Transform palletTransform;
         public float tempoDescida = 0.5f;
 
         [Header("Configuração do Projeto")]
@@ -29,8 +28,8 @@ namespace RoboPaletizadorUnity
         private BoxSpawner _spawner;
         private LastroVisibilityController _lastroVisibilityController;
 
-        // O lastro base é o 0 (térreo)
         private int _lastroAtual = 0;
+        private Vector3 _palletPosicaoInicial;
 
         public int LastroAtual => _lastroAtual;
         public int LastroSelecionadoParaEdicao => _lastroVisibilityController != null ? _lastroVisibilityController.LastroSelecionado : 0;
@@ -44,6 +43,7 @@ namespace RoboPaletizadorUnity
         {
             _spawner = GetComponent<BoxSpawner>();
             _lastroVisibilityController = GetComponent<LastroVisibilityController>();
+            _palletPosicaoInicial = palletTransform != null ? palletTransform.position : Vector3.zero;
 
             if (_lastroVisibilityController == null)
             {
@@ -51,9 +51,25 @@ namespace RoboPaletizadorUnity
             }
         }
 
+        private void Start()
+        {
+            bool deveRestaurar = config != null
+                && config.retornarParaSimulacao
+                && config.temDadosSalvos
+                && config.caixasSalvas != null
+                && config.caixasSalvas.Count > 0;
+
+            EntrarNaTelaPrincipal(restaurarEstadoSalvo: deveRestaurar);
+
+            if (config != null)
+            {
+                // Consome o token de retorno para não restaurar lixo em próximas execuções.
+                config.retornarParaSimulacao = false;
+            }
+        }
+
         private void Update()
         {
-            // Atalho temporário para testes até a UI ser conectada
             if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame)
             {
                 SolicitarNovaCaixa();
@@ -64,7 +80,109 @@ namespace RoboPaletizadorUnity
 
         #region GERENCIAMENTO DE CAIXAS
 
-        // Função oficial e definitiva para criação
+        public void EntrarNaTelaPrincipal(bool restaurarEstadoSalvo)
+        {
+            ResetarEstadoRuntime();
+
+            if (restaurarEstadoSalvo && config != null && config.temDadosSalvos)
+            {
+                ReconstruirCenaAPartirDoConfig();
+                return;
+            }
+
+            _lastroVisibilityController?.AplicarFiltro(_caixasVisuais);
+            AoListaDeLastrosAlterada?.Invoke();
+        }
+
+        public void IrParaTelaConfiguracoes(bool preservarEstadoAtual)
+        {
+            if (preservarEstadoAtual)
+            {
+                SalvarEstadoParaTransacaoDeCena();
+                return;
+            }
+
+            LimparEstadoSalvo();
+            ResetarEstadoRuntime();
+        }
+
+        private void ReconstruirCenaAPartirDoConfig()
+        {
+            Debug.Log("[Manager] Reconstruindo cena a partir dos dados salvos...");
+
+            if (config == null)
+            {
+                return;
+            }
+
+            if (palletTransform != null)
+            {
+                palletTransform.position = _palletPosicaoInicial;
+                Debug.Log($"[Manager Debug] Pallet resetado para posição inicial: {_palletPosicaoInicial}");
+            }
+
+            _lastroAtual = config.lastroAtualSalvo;
+
+            if (_lastroAtual > 0 && palletTransform != null)
+            {
+                float alturaCaixaMetros = UnitConverter.MmToUnity(config.alturaDaCaixa);
+                float descidaTotal = _lastroAtual * alturaCaixaMetros;
+                Vector3 novaPosicaoPallet = _palletPosicaoInicial + Vector3.down * descidaTotal;
+                palletTransform.position = novaPosicaoPallet;
+                Debug.Log($"[Manager Debug] Pallet descido para lastro {_lastroAtual}: nova posição Y = {novaPosicaoPallet.y}");
+
+                // Força o recalcule de bounds do collider após mover o pallet
+                BoxCollider palletCollider = palletTransform.GetComponentInParent<BoxCollider>();
+                if (palletCollider != null)
+                {
+                    palletCollider.enabled = false;
+                    palletCollider.enabled = true;
+                }
+            }
+
+            // Invvalida o cache do spawner para forçar recaptura com posição atualizada
+            if (_spawner != null)
+            {
+                _spawner.InvalidarCacheColisor();
+            }
+
+            foreach (BoxData dadosSalvos in config.caixasSalvas)
+            {
+                BoxData clone = new BoxData
+                {
+                    Id = dadosSalvos.Id,
+                    LastroIndex = dadosSalvos.LastroIndex,
+                    X = dadosSalvos.X,
+                    Y = dadosSalvos.Y,
+                    Z = dadosSalvos.Z,
+                    Largura = dadosSalvos.Largura,
+                    Altura = dadosSalvos.Altura,
+                    Comprimento = dadosSalvos.Comprimento,
+                    Orientacao = dadosSalvos.Orientacao
+                };
+
+                _caixasNoAmbiente.Add(clone);
+
+                GameObject caixaVisual = _spawner.SpawnBox(clone, clone.LastroIndex);
+
+                if (caixaVisual == null)
+                {
+                    continue;
+                }
+
+                BoxInteractable interactable = caixaVisual.GetComponent<BoxInteractable>();
+                if (interactable != null)
+                {
+                    interactable.AoSolicitarRemocao += RemoverCaixaDoSistema;
+                    interactable.todasAsCaixasNoSistema = _caixasVisuais;
+                    _caixasVisuais.Add(interactable);
+                }
+            }
+
+            _lastroVisibilityController?.AplicarFiltro(_caixasVisuais);
+            AoListaDeLastrosAlterada?.Invoke();
+        }
+
         public void SolicitarNovaCaixa()
         {
             float largura = config != null ? config.larguraDaCaixa : 320f;
@@ -91,6 +209,11 @@ namespace RoboPaletizadorUnity
             _caixasNoAmbiente.Add(novosDados);
 
             GameObject caixaVisual = _spawner.SpawnBox(novosDados, _lastroAtual);
+            if (caixaVisual == null)
+            {
+                _caixasNoAmbiente.Remove(novosDados);
+                return;
+            }
 
             BoxInteractable interactable = caixaVisual.GetComponent<BoxInteractable>();
             if (interactable != null)
@@ -137,10 +260,8 @@ namespace RoboPaletizadorUnity
 
         public void DescerPalletParaProximoLastro()
         {
-            // Evita spam de cliques
             if (LeanTween.isTweening(palletTransform.gameObject)) return;
 
-            // 1. A máquina registra que mudou de nível ANTES de mover!
             _lastroAtual++;
 
             float alturaCaixaMetros = UnitConverter.MmToUnity(config.alturaDaCaixa);
@@ -154,36 +275,23 @@ namespace RoboPaletizadorUnity
             Debug.Log($"[Robô Cartesiano] Pallet desceu {alturaCaixaMetros}m. Novo nível Y: {novaPosicaoY} | Lastro Index: {_lastroAtual}");
         }
 
-        public void CopiarLastroAtual()
+        public void CopiarLastroEspecifico(int lastroOrigem)
         {
-            // 1. Descobre qual lastro vamos copiar (Com a trava antibug do -1)
-            int lastroBaseParaCopia = _lastroVisibilityController != null 
-                                      && _lastroVisibilityController.ModoEdicaoAtivo 
-                                      && _lastroVisibilityController.LastroSelecionado != -1
-                                      ? _lastroVisibilityController.LastroSelecionado 
-                                      : _lastroAtual;
-
-            // 2. Filtra as caixas que pertencem a esse andar
             List<BoxData> caixasParaCopiar = new List<BoxData>();
             foreach (var caixa in _caixasNoAmbiente)
             {
-                if (caixa.LastroIndex == lastroBaseParaCopia)
+                if (caixa.LastroIndex == lastroOrigem)
                 {
                     caixasParaCopiar.Add(caixa);
                 }
             }
 
-            // 3. Trava de segurança: Tem caixa pra copiar?
             if (caixasParaCopiar.Count == 0)
             {
-                Debug.LogWarning($"[Manager] O Lastro {lastroBaseParaCopia} está vazio. Não há o que copiar.");
+                Debug.LogWarning($"[Manager] O Lastro {lastroOrigem} está vazio. Não há o que copiar.");
                 return;
             }
 
-            // 4. Desce o palete (prepara a cena física e soma +1 no _lastroAtual)
-            DescerPalletParaProximoLastro();
-
-            // 5. Instancia os clones no novo andar
             foreach (var caixaOriginal in caixasParaCopiar)
             {
                 BoxData clone = new BoxData
@@ -197,11 +305,79 @@ namespace RoboPaletizadorUnity
                     Orientacao = caixaOriginal.Orientacao
                 };
 
-                // Cria o clone visualmente. Ele já vai nascer na posição exata em cima da outra!
                 AdicionarNovaCaixa(clone);
             }
 
-            Debug.Log($"[Manager] Copiados {caixasParaCopiar.Count} itens do Lastro {lastroBaseParaCopia} para o Lastro {_lastroAtual}.");
+            Debug.Log($"[Manager] Copiados {caixasParaCopiar.Count} itens do Lastro {lastroOrigem} para o Lastro {_lastroAtual}.");
+        }
+
+        #endregion
+
+        #region PERSISTÊNCIA DE DADOS
+
+        public void SalvarEstadoParaTransacaoDeCena()
+        {
+            if (config == null) return;
+
+            config.caixasSalvas.Clear();
+
+            foreach (BoxData caixa in _caixasNoAmbiente)
+            {
+                config.caixasSalvas.Add(new BoxData
+                {
+                    Id = caixa.Id,
+                    LastroIndex = caixa.LastroIndex,
+                    X = caixa.X,
+                    Y = caixa.Y,
+                    Z = caixa.Z,
+                    Largura = caixa.Largura,
+                    Altura = caixa.Altura,
+                    Comprimento = caixa.Comprimento,
+                    Orientacao = caixa.Orientacao
+                });
+            }
+
+            config.lastroAtualSalvo = _lastroAtual;
+            config.temDadosSalvos = true;
+
+            Debug.Log($"[Manager] Estado salvo! {_caixasNoAmbiente.Count} caixas guardadas para a próxima cena.");
+        }
+
+        public void LimparEstadoSalvo()
+        {
+            if (config == null) return;
+            config.caixasSalvas.Clear();
+            config.lastroAtualSalvo = 0;
+            config.temDadosSalvos = false;
+        }
+
+        private void ResetarEstadoRuntime()
+        {
+            for (int i = 0; i < _caixasVisuais.Count; i++)
+            {
+                BoxInteractable caixaVisual = _caixasVisuais[i];
+                if (caixaVisual == null)
+                {
+                    continue;
+                }
+
+                caixaVisual.AoSolicitarRemocao -= RemoverCaixaDoSistema;
+                Destroy(caixaVisual.gameObject);
+            }
+
+            _caixasVisuais.Clear();
+            _caixasNoAmbiente.Clear();
+            _lastroAtual = 0;
+
+            if (palletTransform != null)
+            {
+                if (LeanTween.isTweening(palletTransform.gameObject))
+                {
+                    LeanTween.cancel(palletTransform.gameObject);
+                }
+
+                palletTransform.position = _palletPosicaoInicial;
+            }
         }
 
         #endregion

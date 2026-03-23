@@ -15,6 +15,7 @@ namespace RoboPaletizadorUnity
 
         [HideInInspector] public Camera cameraPrincipal;
         [HideInInspector] public BoxCollider palletCollider;
+        [HideInInspector] public Transform pontoZeroPallet;
         [HideInInspector] public List<BoxInteractable> todasAsCaixasNoSistema;
 
         private Plane _planoDeArraste;
@@ -249,42 +250,51 @@ namespace RoboPaletizadorUnity
 
         private void AtualizarDadosMatematicos()
         {
-            if (palletCollider == null) return;
+            // ==========================================
+            // CORREÇÃO DO BOUNDS.SIZE (Morte das distorções de escala)
+            // ==========================================
+            float metadeLargura = UnitConverter.MmToUnity((float)dadosCaixa.Largura) / 2f;
+            float metadeComprimento = UnitConverter.MmToUnity((float)dadosCaixa.Comprimento) / 2f;
 
-            Bounds limitesPallet = palletCollider.bounds;
-            BoxCollider meuColisor = GetComponent<BoxCollider>();
+            if (pontoZeroPallet != null)
+            {
+                // ==========================================
+                // MAGIA VETORIAL: IGNORA A ROTAÇÃO DO PALETE
+                // ==========================================
+                Vector3 eixoRight = pontoZeroPallet.right.normalized;
+                Vector3 eixoForward = pontoZeroPallet.forward.normalized;
+                Vector3 vetorDistancia = transform.position - pontoZeroPallet.position;
 
-            float largura = meuColisor.bounds.size.x;
-            float limiteMinX = limitesPallet.min.x + (largura / 2f);
-            float limiteMinZ = limitesPallet.min.z + (meuColisor.bounds.size.z / 2f);
+                float distanciaXLocal = Vector3.Dot(vetorDistancia, eixoRight);
+                float distanciaZLocal = Vector3.Dot(vetorDistancia, eixoForward);
 
-            float xParaCerebro = transform.position.x - limiteMinX;
-            float zParaCerebro = transform.position.z - limiteMinZ;
+                float xParaCerebro = distanciaXLocal - metadeLargura;
+                float zParaCerebro = distanciaZLocal - metadeComprimento;
 
-            dadosCaixa.X = System.Math.Round(UnitConverter.UnityToMm(xParaCerebro), 1);
-            dadosCaixa.Y = System.Math.Round(UnitConverter.UnityToMm(zParaCerebro), 1);
+                dadosCaixa.X = System.Math.Round(UnitConverter.UnityToMm(xParaCerebro), 1);
+                dadosCaixa.Y = System.Math.Round(UnitConverter.UnityToMm(zParaCerebro), 1);
+            }
+            else if (palletCollider != null)
+            {
+                Bounds limitesPallet = palletCollider.bounds;
+                float limiteMinX = limitesPallet.min.x + metadeLargura;
+                float limiteMinZ = limitesPallet.min.z + metadeComprimento;
+
+                float xParaCerebro = transform.position.x - limiteMinX;
+                float zParaCerebro = transform.position.z - limiteMinZ;
+
+                dadosCaixa.X = System.Math.Round(UnitConverter.UnityToMm(xParaCerebro), 1);
+                dadosCaixa.Y = System.Math.Round(UnitConverter.UnityToMm(zParaCerebro), 1);
+            }
         }
 
-        public void DefinirVisibilidadeParaEdicao(bool visivelEEditavel)
+        // ==========================================
+        // A FUNÇÃO PERDIDA
+        // ==========================================
+        public void DefinirVisibilidadeParaEdicao(bool visivel)
         {
-            _estaVisivelEEditavel = visivelEEditavel;
-
-            if (!visivelEEditavel)
-            {
-                _estaSendoArrastada = false;
-            }
-
-            Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                renderers[i].enabled = visivelEEditavel;
-            }
-
-            Collider[] colliders = GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < colliders.Length; i++)
-            {
-                colliders[i].enabled = visivelEEditavel;
-            }
+            _estaVisivelEEditavel = visivel;
+            gameObject.SetActive(visivel);
         }
     }
 }
