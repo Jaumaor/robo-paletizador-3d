@@ -26,18 +26,16 @@ namespace RoboPaletizadorUnity
         }
 
         /// <summary>
-        /// Reseta o estado do projeto e volta para a tela de formulário.
+        /// Exige que o ProjectConfig resete seus dados internos e volta para a tela de configurações.
         /// </summary>
         public void RecarregarPagina()
         {
             if (config != null)
             {
-                config.simulacaoIniciada = false;
-                config.retornarParaSimulacao = false;
-                config.temDadosSalvos = false;
-                config.lastroAtualSalvo = 0;
-                config.caixasSalvas.Clear();
+                // 1. Delega a faxina completa para o próprio arquivo de dados
+                config.ResetarEstadoGeral();
 
+                // 2. Carrega a cena de configurações (Zeradinha)
                 SceneManager.LoadScene(nomeCenaConfiguracoes);
             }
             else
