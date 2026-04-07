@@ -5,8 +5,6 @@ public class BoxConverter : MonoBehaviour
     [HideInInspector] // Esconde no Inspector para não confundir, já que o Spawner que controla isso agora
     public Vector3 tamanhoDesejado;
 
-    // Removemos o Update() para economizar memória do PC. 
-    // Agora o Spawner chama essa função na marra na hora exata do parto da caixa.
     public void AjustarEscalaEPosicao(Vector3 novoTamanho)
     {
         tamanhoDesejado = novoTamanho;

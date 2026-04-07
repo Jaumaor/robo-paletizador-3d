@@ -68,12 +68,6 @@ namespace RoboPaletizadorUnity
         public float incrementaXCaixaHorizontal = 0f;
 
         // ==========================================
-        // MODO DE OPERAÇÃO
-        // ==========================================
-        [Header("Modo de Operação")]
-        public ModoOperacao modoOperacao = ModoOperacao.CriarComandos;
-
-        // ==========================================
         // DADOS DA SIMULAÇÃO (PERSISTÊNCIA)
         // ==========================================
         [Header("Dados da Simulação (Não edite manualmente)")]
@@ -87,11 +81,42 @@ namespace RoboPaletizadorUnity
 
         [HideInInspector]
         public bool retornarParaSimulacao = false;
+
+        // Adicione este método dentro da classe ProjectConfig
+        public void ResetarEstadoGeral()
+        {
+            // 1. Limpa a lista de caixas da memória
+            if (caixasSalvas != null)
+            {
+                caixasSalvas.Clear();
+            }
+            else
+            {
+                caixasSalvas = new System.Collections.Generic.List<BoxData>();
+            }
+
+            // 2. Reseta as flags de controle
+            nomeDoProjeto = "";
+            lastroAtualSalvo = 0;
+            temDadosSalvos = false;
+            simulacaoIniciada = false;
+            retornarParaSimulacao = false;
+
+            // 3. Restaura as dimensões padrão 
+            alturaDaCaixa = 300f;
+            larguraDaCaixa = 320f;
+            comprimentoDaCaixa = 240f;
+            velocidadeX = 0f;
+            velocidadeY = 0f;
+            fatorX = 4.17f;
+            fatorY = 2.80f;
+            deslocamentoInicioVertical = -65f;
+            deslocamentoInicioHorizontal = -55f;
+            incrementaYCaixaVertical = -140f;
+            incrementaYCaixaHorizontal = -140f;
+            incrementaXCaixaVertical = -250f;
+            incrementaXCaixaHorizontal = 0f;;
+        }
     }
 
-    public enum ModoOperacao
-    {
-        CriarComandos,
-        ConectarMaquina
-    }
 }
